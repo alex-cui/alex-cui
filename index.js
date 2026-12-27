@@ -1,135 +1,72 @@
-/*eslint-env browser*/
+const NUM_LEAVES = 30;
+const FRAME_MS = 1000 / 60; // speeds below are per 60fps frame
 
-var LeafScene = function(el) {
-    this.viewport = el;
-    this.world = document.createElement('div');
-    this.leaves = [];
-    this.options = {numLeaves: 30};
-    this.width = this.viewport.offsetWidth;
-    this.height = this.viewport.offsetHeight;
+const scene = document.createElement('div');
+scene.className = 'leaf-scene';
+scene.setAttribute('aria-hidden', 'true');
+document.body.appendChild(scene);
 
-    this._resetLeaf = function(leaf) {
-      // place leaf towards the top left
-      leaf.x = this.width * 2 - Math.random()*this.width*2;
-      leaf.y = -10;
-      leaf.z = Math.random()*200;
+let leaves = [];
+let lastTime = null;
 
-      // Choose axis of rotation.
-      // If axis is not X, chose a random static x-rotation for greater variability
-      leaf.rotation.speed = Math.random()*10;
-      var randomAxis = Math.random();
-      if (randomAxis > 0.5) {
-        leaf.rotation.axis = 'X';
-      } else if (randomAxis > 0.25) {
-        leaf.rotation.axis = 'Y';
-        leaf.rotation.x = Math.random()*180 + 90;
-      } else {
-        leaf.rotation.axis = 'Z';
-        leaf.rotation.x = Math.random()*360 - 180;
-        // looks weird if the rotation is too fast around this axis
-        leaf.rotation.speed = Math.random()*3;
-      }
-
-      // changes speed of leaves falling down
-      leaf.ySpeed = Math.random() + 7;
-
-      return leaf;
-    }
-
-    this._updateLeaf = function(leaf) {
-      leaf.y += leaf.ySpeed;
-      leaf.rotation.value += leaf.rotation.speed;
-
-      var t = 'translateX( ' + leaf.x + 'px ) translateY( ' + leaf.y + 'px ) translateZ( ' + leaf.z + 'px )  rotate' + leaf.rotation.axis + '( ' + leaf.rotation.value + 'deg )';
-      if (leaf.rotation.axis !== 'X') {
-        t += ' rotateX(' + leaf.rotation.x + 'deg)';
-      }
-      leaf.el.style.webkitTransform = t;
-      leaf.el.style.MozTransform = t;
-      leaf.el.style.oTransform = t;
-      leaf.el.style.transform = t;7
-    }
-  }
-
-LeafScene.prototype.init = function() {
-    for (var i = 0; i < this.options.numLeaves; i++) {
-      var leaf = {
+function createLeaf() {
+    const leaf = {
         el: document.createElement('div'),
-        x: 0,
-        y: 0,
-        z: 0,
-        rotation: {
-          axis: 'X',
-          value: 0,
-          speed: 0,
-          x: 0
-        },
-        ySpeed: 0,
-        path: {
-          type: 1,
-          start: 0,
-
-        },
-        image: 1
-      };
-      this._resetLeaf(leaf);
-      this.leaves.push(leaf);
-      this.world.appendChild(leaf.el);
-    }
-
-    this.world.className = 'leaf-scene';
-    this.viewport.appendChild(this.world);
-
-    // set perspective
-    this.world.style.webkitPerspective = "400px";
-    this.world.style.MozPerspective = "400px";
-    this.world.style.oPerspective = "400px";
-    this.world.style.perspective = "400px";
-
-    // reset window height/width on resize
-    var self = this;
-    window.onresize = function(event) {
-      self.width = self.viewport.offsetWidth;
-      self.height = self.viewport.offsetHeight;
+        x: Math.random() * scene.offsetWidth * 2,
+        y: -10,
+        z: Math.random() * 200,
+        ySpeed: Math.random() + 7,
+        axis: 'X',
+        angle: 0,
+        spin: Math.random() * 10,
+        tilt: ''
     };
+
+    // Leaves not spinning around X get a random fixed tilt for variety
+    const axis = Math.random();
+    if (axis <= 0.25) {
+        leaf.axis = 'Z';
+        leaf.tilt = ` rotateX(${Math.random() * 360 - 180}deg)`;
+        leaf.spin = Math.random() * 3; // looks weird any faster around this axis
+    } else if (axis <= 0.5) {
+        leaf.axis = 'Y';
+        leaf.tilt = ` rotateX(${Math.random() * 180 + 90}deg)`;
+    }
+    return leaf;
 }
 
-LeafScene.prototype.render = function() {
-    for (var i = 0; i < this.leaves.length; i++) {
-      this._updateLeaf(this.leaves[i]);
+function render(time) {
+    // Cap the step so leaves don't jump after the tab was in the background
+    const step = lastTime === null ? 1 : Math.min((time - lastTime) / FRAME_MS, 4);
+    const height = scene.offsetHeight;
+    lastTime = time;
+
+    leaves = leaves.filter((leaf) => {
+        leaf.y += leaf.ySpeed * step;
+        leaf.angle += leaf.spin * step;
+        if (leaf.y > height) {
+            leaf.el.remove();
+            return false;
+        }
+        leaf.el.style.transform = `translate3d(${leaf.x}px, ${leaf.y}px, ${leaf.z}px) rotate${leaf.axis}(${leaf.angle}deg)${leaf.tilt}`;
+        return true;
+    });
+
+    // Stop animating once every leaf has fallen
+    if (leaves.length) {
+        requestAnimationFrame(render);
+    } else {
+        lastTime = null;
     }
-    requestAnimationFrame(this.render.bind(this));
 }
 
-// start up leaf scene
-var leafContainer = document.querySelector('.falling-leaves'),
-  leaves = new LeafScene(leafContainer);
-
-leaves.render();
-toggle();
-
-function toggle() {
-    leaves.init();
+function dropLeaves() {
+    const idle = leaves.length === 0;
+    const added = Array.from({ length: NUM_LEAVES }, createLeaf);
+    leaves.push(...added);
+    scene.append(...added.map((leaf) => leaf.el));
+    if (idle) requestAnimationFrame(render);
 }
 
-var projectPics = {
-    p1 : false, 
-    p2 : false,
-    p3 : false, 
-    p4 : false
-};
-
-function toggleZoom(flag) {
-    var element = document.getElementById(flag);
-    
-
-    if (projectPics[flag]) {
-        element.classList.remove("zoomIn");
-        element.classList.add("zoomOut");
-    }
-    else {
-        element.classList.remove("zoomOut");
-        element.classList.add("zoomIn");
-    }
-    projectPics[flag] = !projectPics[flag];
-} 
+document.getElementById('me-pic').addEventListener('click', dropLeaves);
+dropLeaves();
